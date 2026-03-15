@@ -1,15 +1,22 @@
+import { useAuth } from "@/contexts/AuthContext";
+import { router } from "expo-router";
 import React, { useEffect } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 
-import { router } from "expo-router";
 const runi = require("@/assets/images/runicon.jpg");
+
 export default function Index() {
+  const { user, loading } = useAuth();
+
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (loading) return;
+    if (user) {
       router.replace("/run");
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, []);
+    } else {
+      router.replace("/login");
+    }
+  }, [user, loading]);
+
   return (
     <View
       style={{

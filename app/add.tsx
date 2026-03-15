@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/services/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { decode } from "base64-arraybuffer";
@@ -19,6 +20,7 @@ import {
 
 export default function Add() {
   const router = useRouter();
+  const { user } = useAuth();
   // create state
   const [location, setLocation] = useState("");
   const [distance, setdistance] = useState("");
@@ -47,6 +49,10 @@ export default function Add() {
 
   //Function Sav
   const handleSavetoSupabase = async () => {
+    if (!user?.id) {
+      Alert.alert("คำเตือน", "กรุณาเข้าสู่ระบบก่อน");
+      return;
+    }
     if (!location || !distance || !image) {
       Alert.alert("คำเตือน", "กรุณาป้อนข้อมลให้ครบ และเลือกรูปภาพ");
       return;
@@ -67,6 +73,7 @@ export default function Add() {
 
     const { error: insertError } = await supabase.from("runs").insert([
       {
+        user_id: user.id,
         location: location,
         distance: distance,
         time_of_day: timeOfDay,
@@ -79,6 +86,7 @@ export default function Add() {
       return;
     }
     Alert.alert("สำเร็จ", "บันทึกข้อมูลเรียบร้อย");
+    router.back();
   };
   return (
     <KeyboardAvoidingView

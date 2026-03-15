@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/services/supabase";
 import { RunsType } from "@/types/runtype";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,20 +17,26 @@ import {
 const runi = require("@/assets/images/runicon.jpg");
 
 export default function Run() {
+  const { user, signOut } = useAuth();
   const [runs, setRuns] = useState<RunsType[]>([]);
 
-  const fetchRuns = async () => {
-    const { data, error } = await supabase.from("runs").select("*");
+  const fetchRuns = useCallback(async () => {
+    if (!user?.id) return;
+    const { data, error } = await supabase
+      .from("runs")
+      .select("*")
+      .eq("user_id", user.id);
     if (error) {
       Alert.alert("คำเตือน", "ไม่สามารถดึงข้อมูลได้");
       return;
     }
-    setRuns(data as RunsType[]);
-  };
+    setRuns((data as RunsType[]) ?? []);
+  }, [user?.id]);
+
   useFocusEffect(
     useCallback(() => {
       fetchRuns();
-    }, []),
+    }, [fetchRuns]),
   );
   const renderItem = ({ item }: { item: RunsType }) => (
     <TouchableOpacity
@@ -64,19 +71,25 @@ export default function Run() {
   );
   return (
     <View style={styles.container}>
-      <Image source={runi} style={styles.imglogo} />
+      <View >
+        <Image source={runi} />
+      </View>
       <FlatList
         data={runs}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
       />
-
+<TouchableOpacity style={styles.logoutBtn} onPress={() => signOut()}>
+          <Ionicons name="log-out-outline" size={22} color="#ff0000" />
+          <Text style={styles.logoutText}>ออกจากระบบ</Text>
+        </TouchableOpacity>
       <TouchableOpacity
         style={styles.floatinBtn}
         onPress={() => router.push("/add")}
       >
         <Ionicons name="add" size={30} color="white" />
       </TouchableOpacity>
+      
     </View>
   );
 }
@@ -86,8 +99,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
   },
-  imglogo: {
-    marginTop: 40,
+  headerRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginTop: 24,
+    marginBottom: 8,
+  },
+  imglogo: {},
+  logoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  logoutText: {
+    fontFamily: "Kanit_400Regular",
+    fontSize: 14,
+    color: "#ff0000",
   },
   container: {
     backgroundColor: "#fff",

@@ -1,3 +1,7 @@
+import { supabase } from "@/services/supabase";
+import { Ionicons } from "@expo/vector-icons";
+import { decode } from "base64-arraybuffer";
+import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -12,18 +16,15 @@ import {
   View,
 } from "react-native";
 
-import { supabase } from "@/services/supabase";
-import { Ionicons } from "@expo/vector-icons";
-
 export default function RunDetail() {
-  //ตัวแปรเก็บข้อมูลที่ส่งมา ณ ที่นี้คือ id ผ่าน useLocalSearchParams
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
 
-  //สร้าง state เก็บข้อมูลที่ดึงมาจาก Supabase และใช้กับหน้าจอเพื่อให้ผู้ใช้ได้ปรับแก้
   const [location, setLocation] = useState("");
   const [distance, setDistance] = useState("");
   const [timeOfDay, setTimeOfDay] = useState("เช้า");
   const [imageUrl, setImageUrl] = useState("");
+  const [newImageUri, setNewImageUri] = useState<string | null>(null);
+  const [newImageBase64, setNewImageBase64] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -46,29 +47,59 @@ export default function RunDetail() {
     setImageUrl(data.image_url);
   };
 
-  //ฟังก์ชันแก้ไข
+  const handleChangeImage = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("ขออนุญาตเข้าถึงกล้องเพื่อถ่ายภาพ");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.3,
+      base64: true,
+    });
+    if (!result.canceled) {
+      setNewImageUri(result.assets[0].uri);
+      setNewImageBase64(result.assets[0].base64 ?? null);
+    }
+  };
+
   const handleSavetoSupabase = async () => {
     if (!location || !distance) {
-      Alert.alert("คำเตือน", "กรุณาป้อนข้อมลให้ครบ และเลือกรูปภาพ");
+      Alert.alert("คำเตือน", "กรุณาป้อนข้อมูลให้ครบ");
       return;
     }
-    const { error: updateError } = await supabase
-      .from("runs")
-      .update([
-        {
-          location: location,
-          distance: distance,
-          time_of_day: timeOfDay,
-        },
-      ])
-      .eq("id", id);
-    if (updateError) {
-      Alert.alert("คำเตือน", "พบปัญหา");
-      return;
-    }
+    setUpdating(true);
+    try {
+      let finalImageUrl = imageUrl;
+      if (newImageBase64) {
+        const fileName = `img-${Date.now()}.jpg`;
+        const { error: uploadError } = await supabase.storage
+          .from("run_bk")
+          .upload(fileName, decode(newImageBase64), { contentType: "image/jpeg" });
+        if (uploadError) throw uploadError;
+        finalImageUrl = supabase.storage.from("run_bk").getPublicUrl(fileName).data.publicUrl;
+      }
 
-    Alert.alert("ผลการทำงาน", "ลบรายการวิ่งเรียบร้อยแล้ว");
-    router.back();
+      const { error: updateError } = await supabase
+        .from("runs")
+        .update({
+          location,
+          distance,
+          time_of_day: timeOfDay,
+          image_url: finalImageUrl,
+        })
+        .eq("id", id);
+      if (updateError) throw updateError;
+
+      Alert.alert("ผลการทำงาน", "บันทึกการแก้ไขเรียบร้อยแล้ว");
+      router.back();
+    } catch {
+      Alert.alert("คำเตือน", "พบปัญหา");
+    } finally {
+      setUpdating(false);
+    }
   };
 
   //ฟังก์ชันลบ
@@ -104,11 +135,15 @@ export default function RunDetail() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* ส่วนแสดงรูปภาพ */}
-      <View style={styles.imageContainer}>
-        {imageUrl ? (
+      {/* ส่วนแสดงรูปภาพ - กดเพื่อเปลี่ยนรูป */}
+      <TouchableOpacity
+        style={styles.imageContainer}
+        onPress={handleChangeImage}
+        activeOpacity={0.9}
+      >
+        {(newImageUri || imageUrl) ? (
           <Image
-            source={{ uri: imageUrl }}
+            source={{ uri: newImageUri || imageUrl }}
             style={styles.mainImage}
             resizeMode="cover"
           />
@@ -118,7 +153,11 @@ export default function RunDetail() {
             <Text style={styles.noImageText}>ไม่มีรูปภาพประกอบ</Text>
           </View>
         )}
-      </View>
+        <View style={styles.changeImageBadge}>
+          <Ionicons name="camera" size={18} color="#FFF" />
+          <Text style={styles.changeImageText}>เปลี่ยนรูป</Text>
+        </View>
+      </TouchableOpacity>
 
       {/* ฟอร์มแก้ไขข้อมูล */}
       <View style={styles.formCard}>
@@ -210,6 +249,24 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 200,
     backgroundColor: "#EEE",
+    position: "relative",
+  },
+  changeImageBadge: {
+    position: "absolute",
+    bottom: 12,
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  changeImageText: {
+    fontFamily: "Kanit_400Regular",
+    color: "#FFF",
+    fontSize: 14,
   },
   mainImage: {
     width: "100%",
